@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Blues Draw</title>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --panel: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #d1d5db;
+      --accent: #2563eb;
+      --danger: #dc2626;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+      background: #111827;
+      color: white;
+      text-align: center;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      flex: 0 0 auto;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      flex: 0 0 auto;
+    }
+
+    .tool-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #f9fafb;
+    }
+
+    label {
+      font-size: 13px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    input[type="color"] {
+      width: 38px;
+      height: 32px;
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: white;
+    }
+
+    input[type="range"] {
+      width: 100px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: white;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+
+    button.danger {
+      color: var(--danger);
+    }
+
+    .canvas-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      padding: 8px;
+      background: var(--bg);
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      touch-action: none;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    .status {
+      padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+      flex: 0 0 auto;
+    }
+
+    @media (max-width: 480px) {
+      header {
+        font-size: 16px;
+      }
+
+      .toolbar {
+        gap: 6px;
+        padding: 6px;
+      }
+
+      button {
+        padding: 7px 9px;
+        font-size: 13px;
+      }
+
+      input[type="range"] {
+        width: 82px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>Blues Draw</header>
+
+  <div class="toolbar">
+    <div class="tool-group">
+      <label for="colorPicker">色</label>
+      <input type="color" id="colorPicker" value="#111827" />
+    </div>
+
+    <div class="tool-group">
+      <label for="sizePicker">太さ</label>
+      <input type="range" id="sizePicker" min="1" max="50" value="6" />
+      <span id="sizeLabel">6</span>
+    </div>
+
+    <button id="penButton" class="active">ペン</button>
+    <button id="eraserButton">消しゴム</button>
+    <button id="clearButton" class="danger">全消去</button>
+    <button id="saveButton">PNG保存</button>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div class="status" id="status">ペンで描画できます。iPhoneでは指でそのまま描けます。</div>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+
+    const colorPicker = document.getElementById("colorPicker");
+    const sizePicker = document.getElementById("sizePicker");
+    const sizeLabel = document.getElementById("sizeLabel");
+    const penButton = document.getElementById("penButton");
+    const eraserButton = document.getElementById("eraserButton");
+    const clearButton = document.getElementById("clearButton");
+    const saveButton = document.getElementById("saveButton");
+    const status = document.getElementById("status");
+
+    let isDrawing = false;
+    let lastX = 0;
+    let lastY = 0;
+    let mode = "pen";
+    let currentColor = colorPicker.value;
+    let currentSize = Number(sizePicker.value);
+
+    function setStatus(text) {
+      status.textContent = text;
+    }
+
+    function setActiveTool(nextMode) {
+      mode = nextMode;
+
+      penButton.classList.toggle("active", mode === "pen");
+      eraserButton.classList.toggle("active", mode === "eraser");
+
+      if (mode === "pen") {
+        setStatus("ペンモードです。");
+      } else {
+        setStatus("消しゴムモードです。");
+      }
+    }
+
+    function resizeCanvasPreserveImage() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+
+      const oldCanvas = document.createElement("canvas");
+      oldCanvas.width = canvas.width;
+      oldCanvas.height = canvas.height;
+      const oldCtx = oldCanvas.getContext("2d");
+
+      if (canvas.width > 0 && canvas.height > 0) {
+        oldCtx.drawImage(canvas, 0, 0);
+      }
+
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, rect.width, rect.height);
+
+      if (oldCanvas.width > 0 && oldCanvas.height > 0) {
+        ctx.drawImage(
+          oldCanvas,
+          0,
+          0,
+          oldCanvas.width,
+          oldCanvas.height,
+          0,
+          0,
+          rect.width,
+          rect.height
+        );
+      }
+    }
+
+    function getPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+
+      return {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top
+      };
+    }
+
+    function startDrawing(event) {
+      event.preventDefault();
+
+      const point = getPoint(event);
+      isDrawing = true;
+      lastX = point.x;
+      lastY = point.y;
+
+      ctx.beginPath();
+      ctx.arc(lastX, lastY, currentSize / 2, 0, Math.PI * 2);
+      ctx.fillStyle = mode === "eraser" ? "#ffffff" : currentColor;
+      ctx.fill();
+    }
+
+    function draw(event) {
+      if (!isDrawing) return;
+
+      event.preventDefault();
+
+      const point = getPoint(event);
+
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(point.x, point.y);
+      ctx.lineWidth = currentSize;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = mode === "eraser" ? "#ffffff" : currentColor;
+      ctx.stroke();
+
+      lastX = point.x;
+      lastY = point.y;
+    }
+
+    function stopDrawing(event) {
+      if (event) event.preventDefault();
+      isDrawing = false;
+    }
+
+    function clearCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, rect.width, rect.height);
+      setStatus("キャンバスを全消去しました。");
+    }
+
+    function savePng() {
+      const link = document.createElement("a");
+      const now = new Date();
+      const timestamp = now.toISOString().replace(/[:.]/g, "-");
+      link.download = `Blues-Draw-${timestamp}.png`;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      setStatus("PNGとして保存しました。");
+    }
+
+    colorPicker.addEventListener("input", () => {
+      currentColor = colorPicker.value;
+      setActiveTool("pen");
+    });
+
+    sizePicker.addEventListener("input", () => {
+      currentSize = Number(sizePicker.value);
+      sizeLabel.textContent = currentSize;
+    });
+
+    penButton.addEventListener("click", () => setActiveTool("pen"));
+    eraserButton.addEventListener("click", () => setActiveTool("eraser"));
+
+    clearButton.addEventListener("click", () => {
+      const confirmed = window.confirm("すべて消しますか？");
+      if (confirmed) clearCanvas();
+    });
+
+    saveButton.addEventListener("click", savePng);
+
+    canvas.addEventListener("pointerdown", startDrawing);
+    canvas.addEventListener("pointermove", draw);
+    canvas.addEventListener("pointerup", stopDrawing);
+    canvas.addEventListener("pointercancel", stopDrawing);
+    canvas.addEventListener("pointerleave", stopDrawing);
+
+    window.addEventListener("resize", resizeCanvasPreserveImage);
+
+    requestAnimationFrame(resizeCanvasPreserveImage);
+  </script>
+</body>
+</html>

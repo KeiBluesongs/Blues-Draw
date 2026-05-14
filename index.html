@@ -13,6 +13,7 @@
       --border: #d1d5db;
       --accent: #2563eb;
       --danger: #dc2626;
+      --disabled: #9ca3af;
     }
 
     * {
@@ -47,7 +48,41 @@
       flex: 0 0 auto;
     }
 
-    .toolbar {
+    .controls-summary {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex: 0 0 auto;
+    }
+
+    #toggleControlsButton {
+      flex: 0 0 auto;
+    }
+
+    .mini-status {
+      color: var(--muted);
+      font-size: 13px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .controls-panel {
+      display: none;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      flex: 0 0 auto;
+    }
+
+    .controls-panel.open {
+      display: block;
+    }
+
+    .toolbar,
+    .layerbar {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -55,7 +90,13 @@
       background: var(--panel);
       border-bottom: 1px solid var(--border);
       flex-wrap: wrap;
-      flex: 0 0 auto;
+    }
+
+    .layerbar {
+      gap: 6px;
+      padding-top: 6px;
+      padding-bottom: 6px;
+      border-bottom: 0;
     }
 
     .tool-group {
@@ -87,7 +128,12 @@
       width: 100px;
     }
 
-    button {
+    input[type="file"] {
+      display: none;
+    }
+
+    button,
+    .file-button {
       appearance: none;
       border: 1px solid var(--border);
       background: white;
@@ -98,9 +144,11 @@
       font-weight: 600;
       cursor: pointer;
       touch-action: manipulation;
+      line-height: 1.2;
     }
 
-    button.active {
+    button.active,
+    .layer-button.active {
       background: var(--accent);
       border-color: var(--accent);
       color: white;
@@ -110,22 +158,62 @@
       color: var(--danger);
     }
 
+    button:disabled {
+      color: var(--disabled);
+      background: #f3f4f6;
+      cursor: not-allowed;
+    }
+
+    .layer-button {
+      min-width: 52px;
+      padding: 7px 8px;
+      font-size: 13px;
+    }
+
+    .layer-button.hidden-layer {
+      opacity: 0.45;
+      text-decoration: line-through;
+    }
+
     .canvas-wrap {
+      position: relative;
       flex: 1 1 auto;
       min-height: 0;
       padding: 8px;
       background: var(--bg);
     }
 
-    canvas {
+    .canvas-stage {
+      position: relative;
       width: 100%;
       height: 100%;
-      display: block;
       background: white;
       border: 1px solid var(--border);
       border-radius: 14px;
-      touch-action: none;
+      overflow: hidden;
       box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+    }
+
+    canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    #drawLayer0,
+    #drawLayer1,
+    #drawLayer2,
+    #drawLayer3,
+    #drawLayer4 {
+      pointer-events: none;
+    }
+
+    #interactionCanvas {
+      z-index: 99;
+      background: transparent;
     }
 
     .status {
@@ -137,17 +225,19 @@
       flex: 0 0 auto;
     }
 
-    @media (max-width: 480px) {
+    @media (max-width: 520px) {
       header {
         font-size: 16px;
       }
 
-      .toolbar {
+      .toolbar,
+      .layerbar {
         gap: 6px;
         padding: 6px;
       }
 
-      button {
+      button,
+      .file-button {
         padding: 7px 9px;
         font-size: 13px;
       }
@@ -155,58 +245,285 @@
       input[type="range"] {
         width: 82px;
       }
+
+      .layer-button {
+        min-width: 47px;
+      }
     }
   </style>
 </head>
 <body>
   <header>Blues Draw</header>
 
-  <div class="toolbar">
-    <div class="tool-group">
-      <label for="colorPicker">色</label>
-      <input type="color" id="colorPicker" value="#111827" />
+  <div class="controls-summary">
+    <button id="toggleControlsButton" aria-expanded="false">ツールを開く</button>
+    <div class="mini-status" id="miniStatus">L1 / ペン / 太さ 6</div>
+  </div>
+
+  <div class="controls-panel" id="controlsPanel">
+    <div class="toolbar">
+      <label class="file-button" for="imageInput">写真読込</label>
+      <input type="file" id="imageInput" accept="image/*" />
+
+      <button id="clearPhotoButton">写真削除</button>
+
+      <div class="tool-group">
+        <label for="colorPicker">色</label>
+        <input type="color" id="colorPicker" value="#111827" />
+      </div>
+
+      <div class="tool-group">
+        <label for="sizePicker">太さ</label>
+        <input type="range" id="sizePicker" min="1" max="50" value="6" />
+        <span id="sizeLabel">6</span>
+      </div>
+
+      <button id="penButton" class="active">ペン</button>
+      <button id="eraserButton">消しゴム</button>
+      <button id="undoButton" disabled>Undo</button>
+      <button id="redoButton" disabled>Redo</button>
+      <button id="clearLayerButton" class="danger">選択レイヤー消去</button>
+      <button id="saveButton">PNG保存</button>
     </div>
 
-    <div class="tool-group">
-      <label for="sizePicker">太さ</label>
-      <input type="range" id="sizePicker" min="1" max="50" value="6" />
-      <span id="sizeLabel">6</span>
+    <div class="layerbar">
+      <span style="font-size:13px;color:#6b7280;">レイヤー</span>
+      <button class="layer-button active" data-layer="0">L1</button>
+      <button class="layer-button" data-layer="1">L2</button>
+      <button class="layer-button" data-layer="2">L3</button>
+      <button class="layer-button" data-layer="3">L4</button>
+      <button class="layer-button" data-layer="4">L5</button>
+      <button id="toggleLayerButton">表示/非表示</button>
     </div>
-
-    <button id="penButton" class="active">ペン</button>
-    <button id="eraserButton">消しゴム</button>
-    <button id="clearButton" class="danger">全消去</button>
-    <button id="saveButton">PNG保存</button>
   </div>
 
   <div class="canvas-wrap">
-    <canvas id="canvas"></canvas>
+    <div class="canvas-stage" id="stage">
+      <canvas id="backgroundCanvas"></canvas>
+      <canvas id="photoCanvas"></canvas>
+      <canvas id="drawLayer0"></canvas>
+      <canvas id="drawLayer1"></canvas>
+      <canvas id="drawLayer2"></canvas>
+      <canvas id="drawLayer3"></canvas>
+      <canvas id="drawLayer4"></canvas>
+      <canvas id="interactionCanvas"></canvas>
+    </div>
   </div>
 
-  <div class="status" id="status">ペンで描画できます。iPhoneでは指でそのまま描けます。</div>
+  <div class="status" id="status">5つの描画レイヤーを使えます。写真は別レイヤーなので、消しゴムでは消えません。</div>
 
   <script>
-    const canvas = document.getElementById("canvas");
-    const ctx = canvas.getContext("2d");
+    const stage = document.getElementById("stage");
 
+    const backgroundCanvas = document.getElementById("backgroundCanvas");
+    const photoCanvas = document.getElementById("photoCanvas");
+    const drawCanvases = [
+      document.getElementById("drawLayer0"),
+      document.getElementById("drawLayer1"),
+      document.getElementById("drawLayer2"),
+      document.getElementById("drawLayer3"),
+      document.getElementById("drawLayer4")
+    ];
+    const interactionCanvas = document.getElementById("interactionCanvas");
+
+    const toggleControlsButton = document.getElementById("toggleControlsButton");
+    const controlsPanel = document.getElementById("controlsPanel");
+    const miniStatus = document.getElementById("miniStatus");
+
+    const canvases = [backgroundCanvas, photoCanvas, ...drawCanvases, interactionCanvas];
+
+    const bgCtx = backgroundCanvas.getContext("2d", { willReadFrequently: true });
+    const photoCtx = photoCanvas.getContext("2d", { willReadFrequently: true });
+    const drawCtxs = drawCanvases.map(canvas => canvas.getContext("2d", { willReadFrequently: true }));
+    const interactionCtx = interactionCanvas.getContext("2d");
+
+    const imageInput = document.getElementById("imageInput");
+    const clearPhotoButton = document.getElementById("clearPhotoButton");
     const colorPicker = document.getElementById("colorPicker");
     const sizePicker = document.getElementById("sizePicker");
     const sizeLabel = document.getElementById("sizeLabel");
     const penButton = document.getElementById("penButton");
     const eraserButton = document.getElementById("eraserButton");
-    const clearButton = document.getElementById("clearButton");
+    const undoButton = document.getElementById("undoButton");
+    const redoButton = document.getElementById("redoButton");
+    const clearLayerButton = document.getElementById("clearLayerButton");
     const saveButton = document.getElementById("saveButton");
+    const toggleLayerButton = document.getElementById("toggleLayerButton");
+    const layerButtons = Array.from(document.querySelectorAll(".layer-button"));
     const status = document.getElementById("status");
 
+    let activeLayer = 0;
     let isDrawing = false;
     let lastX = 0;
     let lastY = 0;
     let mode = "pen";
-    let currentColor = colorPicker.value;
     let currentSize = Number(sizePicker.value);
+    let currentColor = colorPicker.value;
+
+    const layerColors = ["#111827", "#dc2626", "#2563eb", "#16a34a", "#9333ea"];
+    const layerVisible = [true, true, true, true, true];
+
+    const undoStack = [];
+    const redoStack = [];
+    const maxHistory = 30;
 
     function setStatus(text) {
       status.textContent = text;
+      updateMiniStatus();
+    }
+
+    function updateMiniStatus() {
+      if (!miniStatus) return;
+
+      const toolName = mode === "pen" ? "ペン" : "消しゴム";
+      const visibility = layerVisible[activeLayer] ? "表示" : "非表示";
+      miniStatus.textContent = `L${activeLayer + 1} / ${toolName} / 太さ ${currentSize} / ${visibility}`;
+    }
+
+    function toggleControls() {
+      const isOpen = controlsPanel.classList.toggle("open");
+      toggleControlsButton.textContent = isOpen ? "ツールを閉じる" : "ツールを開く";
+      toggleControlsButton.setAttribute("aria-expanded", String(isOpen));
+
+      requestAnimationFrame(preserveOnResize);
+    }
+
+    function getStageSize() {
+      const rect = stage.getBoundingClientRect();
+      return {
+        width: Math.max(1, Math.floor(rect.width)),
+        height: Math.max(1, Math.floor(rect.height))
+      };
+    }
+
+    function setupCanvasSizes() {
+      const dpr = window.devicePixelRatio || 1;
+      const size = getStageSize();
+
+      for (const canvas of canvases) {
+        canvas.width = Math.floor(size.width * dpr);
+        canvas.height = Math.floor(size.height * dpr);
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      fillBackground();
+    }
+
+    function fillBackground() {
+      const size = getStageSize();
+      bgCtx.clearRect(0, 0, size.width, size.height);
+      bgCtx.fillStyle = "#ffffff";
+      bgCtx.fillRect(0, 0, size.width, size.height);
+    }
+
+    function clearCanvasLayer(ctx) {
+      const size = getStageSize();
+      ctx.clearRect(0, 0, size.width, size.height);
+    }
+
+    function makeSnapshot() {
+      const size = getStageSize();
+
+      return {
+        photo: photoCtx.getImageData(0, 0, size.width, size.height),
+        layers: drawCtxs.map(ctx => ctx.getImageData(0, 0, size.width, size.height)),
+        activeLayer,
+        layerColors: [...layerColors],
+        layerVisible: [...layerVisible]
+      };
+    }
+
+    function restoreSnapshot(snapshot) {
+      photoCtx.putImageData(snapshot.photo, 0, 0);
+
+      snapshot.layers.forEach((imageData, index) => {
+        drawCtxs[index].putImageData(imageData, 0, 0);
+      });
+
+      activeLayer = snapshot.activeLayer;
+      for (let i = 0; i < 5; i++) {
+        layerColors[i] = snapshot.layerColors[i];
+        layerVisible[i] = snapshot.layerVisible[i];
+      }
+
+      applyLayerVisibility();
+      updateLayerUI();
+      currentColor = layerColors[activeLayer];
+      colorPicker.value = currentColor;
+    }
+
+    function pushHistory() {
+      try {
+        undoStack.push(makeSnapshot());
+
+        if (undoStack.length > maxHistory) {
+          undoStack.shift();
+        }
+
+        redoStack.length = 0;
+        updateHistoryButtons();
+      } catch (error) {
+        setStatus("履歴保存に失敗しました。画像が大きすぎる可能性があります。");
+      }
+    }
+
+    function updateHistoryButtons() {
+      undoButton.disabled = undoStack.length <= 1;
+      redoButton.disabled = redoStack.length === 0;
+    }
+
+    function undo() {
+      if (undoStack.length <= 1) return;
+
+      const current = undoStack.pop();
+      redoStack.push(current);
+
+      restoreSnapshot(undoStack[undoStack.length - 1]);
+      updateHistoryButtons();
+      setStatus("Undoしました。");
+    }
+
+    function redo() {
+      if (redoStack.length === 0) return;
+
+      const snapshot = redoStack.pop();
+      undoStack.push(snapshot);
+      restoreSnapshot(snapshot);
+      updateHistoryButtons();
+      setStatus("Redoしました。");
+    }
+
+    function updateLayerUI() {
+      layerButtons.forEach(button => {
+        const index = Number(button.dataset.layer);
+        button.classList.toggle("active", index === activeLayer);
+        button.classList.toggle("hidden-layer", !layerVisible[index]);
+      });
+    }
+
+    function applyLayerVisibility() {
+      drawCanvases.forEach((canvas, index) => {
+        canvas.style.display = layerVisible[index] ? "block" : "none";
+      });
+    }
+
+    function selectLayer(index) {
+      activeLayer = index;
+      currentColor = layerColors[activeLayer];
+      colorPicker.value = currentColor;
+      updateLayerUI();
+      setStatus(`レイヤー L${activeLayer + 1} を選択しました。`);
+    }
+
+    function toggleActiveLayerVisibility() {
+      layerVisible[activeLayer] = !layerVisible[activeLayer];
+      applyLayerVisibility();
+      updateLayerUI();
+      pushHistory();
+
+      const state = layerVisible[activeLayer] ? "表示" : "非表示";
+      setStatus(`L${activeLayer + 1} を${state}にしました。`);
     }
 
     function setActiveTool(nextMode) {
@@ -218,48 +535,12 @@
       if (mode === "pen") {
         setStatus("ペンモードです。");
       } else {
-        setStatus("消しゴムモードです。");
-      }
-    }
-
-    function resizeCanvasPreserveImage() {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-
-      const oldCanvas = document.createElement("canvas");
-      oldCanvas.width = canvas.width;
-      oldCanvas.height = canvas.height;
-      const oldCtx = oldCanvas.getContext("2d");
-
-      if (canvas.width > 0 && canvas.height > 0) {
-        oldCtx.drawImage(canvas, 0, 0);
-      }
-
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, rect.width, rect.height);
-
-      if (oldCanvas.width > 0 && oldCanvas.height > 0) {
-        ctx.drawImage(
-          oldCanvas,
-          0,
-          0,
-          oldCanvas.width,
-          oldCanvas.height,
-          0,
-          0,
-          rect.width,
-          rect.height
-        );
+        setStatus("消しゴムモードです。選択中の描画レイヤーだけ消します。写真は消えません。");
       }
     }
 
     function getPoint(event) {
-      const rect = canvas.getBoundingClientRect();
+      const rect = interactionCanvas.getBoundingClientRect();
 
       return {
         x: event.clientX - rect.left,
@@ -270,15 +551,34 @@
     function startDrawing(event) {
       event.preventDefault();
 
+      if (!layerVisible[activeLayer]) {
+        setStatus("非表示のレイヤーには描けません。表示してから描いてください。");
+        return;
+      }
+
       const point = getPoint(event);
       isDrawing = true;
       lastX = point.x;
       lastY = point.y;
 
-      ctx.beginPath();
-      ctx.arc(lastX, lastY, currentSize / 2, 0, Math.PI * 2);
-      ctx.fillStyle = mode === "eraser" ? "#ffffff" : currentColor;
-      ctx.fill();
+      const ctx = drawCtxs[activeLayer];
+
+      if (mode === "eraser") {
+        ctx.save();
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.beginPath();
+        ctx.arc(lastX, lastY, currentSize / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.globalCompositeOperation = "source-over";
+        ctx.beginPath();
+        ctx.arc(lastX, lastY, currentSize / 2, 0, Math.PI * 2);
+        ctx.fillStyle = currentColor;
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     function draw(event) {
@@ -287,45 +587,185 @@
       event.preventDefault();
 
       const point = getPoint(event);
+      const ctx = drawCtxs[activeLayer];
 
+      ctx.save();
       ctx.beginPath();
       ctx.moveTo(lastX, lastY);
       ctx.lineTo(point.x, point.y);
       ctx.lineWidth = currentSize;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      ctx.strokeStyle = mode === "eraser" ? "#ffffff" : currentColor;
+
+      if (mode === "eraser") {
+        ctx.globalCompositeOperation = "destination-out";
+        ctx.strokeStyle = "rgba(0,0,0,1)";
+      } else {
+        ctx.globalCompositeOperation = "source-over";
+        ctx.strokeStyle = currentColor;
+      }
+
       ctx.stroke();
+      ctx.restore();
 
       lastX = point.x;
       lastY = point.y;
     }
 
     function stopDrawing(event) {
+      if (!isDrawing) return;
       if (event) event.preventDefault();
+
       isDrawing = false;
+      pushHistory();
     }
 
-    function clearCanvas() {
-      const rect = canvas.getBoundingClientRect();
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, rect.width, rect.height);
-      setStatus("キャンバスを全消去しました。");
+    function clearActiveLayer() {
+      clearCanvasLayer(drawCtxs[activeLayer]);
+      pushHistory();
+      setStatus(`L${activeLayer + 1} を消去しました。`);
+    }
+
+    function clearPhoto() {
+      clearCanvasLayer(photoCtx);
+      pushHistory();
+      setStatus("写真レイヤーを削除しました。");
     }
 
     function savePng() {
+      const size = getStageSize();
+      const output = document.createElement("canvas");
+      output.width = size.width;
+      output.height = size.height;
+
+      const outCtx = output.getContext("2d");
+
+      outCtx.fillStyle = "#ffffff";
+      outCtx.fillRect(0, 0, size.width, size.height);
+      outCtx.drawImage(photoCanvas, 0, 0, size.width, size.height);
+
+      for (let i = 0; i < drawCanvases.length; i++) {
+        if (layerVisible[i]) {
+          outCtx.drawImage(drawCanvases[i], 0, 0, size.width, size.height);
+        }
+      }
+
       const link = document.createElement("a");
       const now = new Date();
       const timestamp = now.toISOString().replace(/[:.]/g, "-");
       link.download = `Blues-Draw-${timestamp}.png`;
-      link.href = canvas.toDataURL("image/png");
+      link.href = output.toDataURL("image/png");
       link.click();
-      setStatus("PNGとして保存しました。");
+
+      setStatus("表示中のレイヤーをPNGとして保存しました。");
     }
+
+    function loadImageToCanvas(file) {
+      if (!file) return;
+
+      const reader = new FileReader();
+
+      reader.onload = function(event) {
+        const img = new Image();
+
+        img.onload = function() {
+          const size = getStageSize();
+
+          clearCanvasLayer(photoCtx);
+
+          const canvasRatio = size.width / size.height;
+          const imageRatio = img.width / img.height;
+
+          let drawWidth;
+          let drawHeight;
+          let drawX;
+          let drawY;
+
+          if (imageRatio > canvasRatio) {
+            drawWidth = size.width;
+            drawHeight = size.width / imageRatio;
+            drawX = 0;
+            drawY = (size.height - drawHeight) / 2;
+          } else {
+            drawHeight = size.height;
+            drawWidth = size.height * imageRatio;
+            drawX = (size.width - drawWidth) / 2;
+            drawY = 0;
+          }
+
+          photoCtx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
+
+          pushHistory();
+          setStatus("写真を読み込みました。写真は消しゴムでは消えません。");
+          imageInput.value = "";
+        };
+
+        img.onerror = function() {
+          setStatus("画像を読み込めませんでした。別の画像で試してください。");
+          imageInput.value = "";
+        };
+
+        img.src = event.target.result;
+      };
+
+      reader.onerror = function() {
+        setStatus("ファイル読み込みに失敗しました。");
+        imageInput.value = "";
+      };
+
+      reader.readAsDataURL(file);
+    }
+
+    function preserveOnResize() {
+      const oldSize = getStageSize();
+
+      const oldPhoto = document.createElement("canvas");
+      oldPhoto.width = oldSize.width;
+      oldPhoto.height = oldSize.height;
+      oldPhoto.getContext("2d").drawImage(photoCanvas, 0, 0, oldSize.width, oldSize.height);
+
+      const oldLayers = drawCanvases.map(canvas => {
+        const temp = document.createElement("canvas");
+        temp.width = oldSize.width;
+        temp.height = oldSize.height;
+        temp.getContext("2d").drawImage(canvas, 0, 0, oldSize.width, oldSize.height);
+        return temp;
+      });
+
+      setupCanvasSizes();
+      const newSize = getStageSize();
+
+      clearCanvasLayer(photoCtx);
+      photoCtx.drawImage(oldPhoto, 0, 0, newSize.width, newSize.height);
+
+      drawCtxs.forEach((ctx, index) => {
+        clearCanvasLayer(ctx);
+        ctx.drawImage(oldLayers[index], 0, 0, newSize.width, newSize.height);
+      });
+
+      undoStack.length = 0;
+      redoStack.length = 0;
+      pushHistory();
+      setStatus("画面サイズ変更に合わせてキャンバスを調整しました。");
+    }
+
+    toggleControlsButton.addEventListener("click", toggleControls);
+
+    imageInput.addEventListener("change", () => {
+      const file = imageInput.files && imageInput.files[0];
+      loadImageToCanvas(file);
+    });
+
+    clearPhotoButton.addEventListener("click", () => {
+      const confirmed = window.confirm("写真レイヤーだけ削除しますか？描いた線は残ります。");
+      if (confirmed) clearPhoto();
+    });
 
     colorPicker.addEventListener("input", () => {
       currentColor = colorPicker.value;
+      layerColors[activeLayer] = currentColor;
       setActiveTool("pen");
+      setStatus(`L${activeLayer + 1} の描画色を変更しました。`);
     });
 
     sizePicker.addEventListener("input", () => {
@@ -333,25 +773,44 @@
       sizeLabel.textContent = currentSize;
     });
 
+    layerButtons.forEach(button => {
+      button.addEventListener("click", () => {
+        selectLayer(Number(button.dataset.layer));
+      });
+    });
+
     penButton.addEventListener("click", () => setActiveTool("pen"));
     eraserButton.addEventListener("click", () => setActiveTool("eraser"));
+    undoButton.addEventListener("click", undo);
+    redoButton.addEventListener("click", redo);
+    toggleLayerButton.addEventListener("click", toggleActiveLayerVisibility);
 
-    clearButton.addEventListener("click", () => {
-      const confirmed = window.confirm("すべて消しますか？");
-      if (confirmed) clearCanvas();
+    clearLayerButton.addEventListener("click", () => {
+      const confirmed = window.confirm(`L${activeLayer + 1} だけ消しますか？写真と他のレイヤーは残ります。`);
+      if (confirmed) clearActiveLayer();
     });
 
     saveButton.addEventListener("click", savePng);
 
-    canvas.addEventListener("pointerdown", startDrawing);
-    canvas.addEventListener("pointermove", draw);
-    canvas.addEventListener("pointerup", stopDrawing);
-    canvas.addEventListener("pointercancel", stopDrawing);
-    canvas.addEventListener("pointerleave", stopDrawing);
+    interactionCanvas.addEventListener("pointerdown", startDrawing);
+    interactionCanvas.addEventListener("pointermove", draw);
+    interactionCanvas.addEventListener("pointerup", stopDrawing);
+    interactionCanvas.addEventListener("pointercancel", stopDrawing);
+    interactionCanvas.addEventListener("pointerleave", stopDrawing);
 
-    window.addEventListener("resize", resizeCanvasPreserveImage);
+    window.addEventListener("resize", preserveOnResize);
 
-    requestAnimationFrame(resizeCanvasPreserveImage);
+    requestAnimationFrame(() => {
+      setupCanvasSizes();
+      applyLayerVisibility();
+      updateLayerUI();
+
+      currentColor = layerColors[activeLayer];
+      colorPicker.value = currentColor;
+
+      pushHistory();
+      updateMiniStatus();
+    });
   </script>
 </body>
 </html>
